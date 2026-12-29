@@ -1,3 +1,4 @@
+#include <tracy/Tracy.hpp>
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: script_thread.cpp
 //	Created 	: 19.09.2003
@@ -91,6 +92,7 @@ CScriptThread::CScriptThread(CScriptEngine* scriptEngine, LPCSTR caNamespaceName
 CScriptThread::~CScriptThread() { scriptEngine->DestroyScriptThread(this); }
 bool CScriptThread::update()
 {
+    ZoneScopedN("XRayCore/Lua/ThreadUpdate");
     if (!m_active)
         R_ASSERT2(false, "Cannot resume dead Lua thread!");
     try
