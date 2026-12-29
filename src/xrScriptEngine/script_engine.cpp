@@ -1012,6 +1012,7 @@ bool CScriptEngine::load_file(const char* scriptName, const char* namespaceName)
 
 bool CScriptEngine::process_file_if_exists(LPCSTR file_name, bool warn_if_not_exist)
 {
+    ZoneScopedN("XRayCore/Lua/LoadModule");
     const size_t string_length = xr_strlen(file_name);
     if (!warn_if_not_exist && no_file_exists(file_name, string_length))
         return false;
