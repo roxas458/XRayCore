@@ -9,7 +9,7 @@
 
 #include <SDL_syswm.h>
 
-extern ENGINE_API double g_xraycoreGpuSceneMs;
+extern ENGINE_API void XRayCoreSetGpuSceneMs(double value);
 
 namespace xray::render::RENDER_NAMESPACE
 {
@@ -43,7 +43,7 @@ struct GpuQueryRing
             slot = {};
         }
         active = nullptr;
-        g_xraycoreGpuSceneMs = -1.0;
+        XRayCoreSetGpuSceneMs(-1.0);
         cursor = reports = 0;
         initialized = failed = false;
     }
@@ -86,7 +86,7 @@ struct GpuQueryRing
             if (!frequency.Disjoint && frequency.Frequency && last >= first)
             {
                 const double ms = 1000.0 * double(last - first) / double(frequency.Frequency);
-                g_xraycoreGpuSceneMs = ms;
+                XRayCoreSetGpuSceneMs(ms);
                 if ((reports++ % 120) == 0)
                     Msg("XRayCore GPU scene interval: %.3f ms", ms);
             }
@@ -645,7 +645,7 @@ void CHW::BeginScene()
     {
         if (gpuQueries.initialized)
             gpuQueries.Release();
-        g_xraycoreGpuSceneMs = -1.0;
+        XRayCoreSetGpuSceneMs(-1.0);
     }
 }
 void CHW::EndScene()
