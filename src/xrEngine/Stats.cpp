@@ -62,10 +62,12 @@ static void DumpTaskManagerStatistics(IGameFont& font, IPerformanceAlert* alert)
     font.OutNext("    - pushed:    %zu", pushed);
     font.OutNext("    - finished:  %zu", finished);
     font.OutNext("  - this frame:    ");
-    font.OutNext("    - allocated: %zu", allocated - allocatedPrev);
-    font.OutNext("    - pushed     %zu", pushed - pushedPrev);
-    font.OutNext("    - finished:  %zu", finished - finishedPrev);
+    const auto delta = [](size_t current, size_t previous) { return current >= previous ? current - previous : current; };
+    font.OutNext("    - allocated: %zu", delta(allocated, allocatedPrev));
+    font.OutNext("    - pushed     %zu", delta(pushed, pushedPrev));
+    font.OutNext("    - finished:  %zu", delta(finished, finishedPrev));
 
+    font.OutNext("  - outstanding: %zu", pushed >= finished ? pushed - finished : size_t{0});
     allocatedPrev = allocated;
     pushedPrev = pushed;
     finishedPrev = finished;
@@ -300,7 +302,7 @@ void CStats::OnRender()
                     GEnv.DU->DrawSphere(
                         Fidentity, item.params.position, item.params.max_distance, 0x4000FF00, 0xFF008000, true, true);
 
-                xr_string out_txt = (out_txt.size() && g_stats_flags.is(st_sound_info_name)) ? item.name.c_str() : "";
+                xr_string out_txt = (item.name.size() && g_stats_flags.is(st_sound_info_name)) ? item.name.c_str() : "";
 
                 if (item.game_object)
                 {
