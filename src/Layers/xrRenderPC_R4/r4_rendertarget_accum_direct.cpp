@@ -353,6 +353,7 @@ void CRenderTarget::accum_direct(CBackend& cmd_list, u32 sub_phase)
 
 void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias)
 {
+    ZoneScopedN("XRayCore/Render/DirectLightCascade");
     // Choose normal code-path or filtered
     phase_accumulator(cmd_list);
     if (RImplementation.o.sunfilter)
