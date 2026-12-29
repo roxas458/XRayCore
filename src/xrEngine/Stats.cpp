@@ -17,9 +17,14 @@
 #include <cmath>
 #include <functional>
 #include <chrono>
+#include <atomic>
 #include "xrCore/Threading/TaskManager.hpp"
 
-ENGINE_API double g_xraycoreGpuSceneMs = -1.0;
+namespace { std::atomic<double> gpuSceneMs{-1.0}; }
+ENGINE_API void XRayCoreSetGpuSceneMs(double value)
+{
+    gpuSceneMs.store(value, std::memory_order_relaxed);
+}
 
 int g_ErrorLineCount = 15;
 Flags32 g_stats_flags = {};
@@ -167,8 +172,9 @@ void CStats::Show()
 #endif
         Device.DumpStatistics(font, alertPtr);
         font.OutNext("XRayCore frame: %.3f ms", frameMetrics.frameMs);
-        if (g_xraycoreGpuSceneMs >= 0.0)
-            font.OutNext("GPU scene: %.3f ms", g_xraycoreGpuSceneMs);
+        const double gpuMs = gpuSceneMs.load(std::memory_order_relaxed);
+        if (gpuMs >= 0.0)
+            font.OutNext("GPU scene: %.3f ms", gpuMs);
         else
             font.OutNext("GPU scene: N/A");
         if (frameMetrics.low1 > 0) font.OutNext("1%% low: %.1f FPS", frameMetrics.low1);
