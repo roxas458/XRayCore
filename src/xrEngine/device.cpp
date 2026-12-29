@@ -14,6 +14,7 @@
 #include "xrScriptEngine/script_space.hpp"
 
 #include <SDL.h>
+#include <chrono>
 
 ENGINE_API CRenderDevice Device;
 ENGINE_API CLoadScreenRenderer load_screen_renderer;
@@ -267,9 +268,14 @@ void CRenderDevice::ProcessFrame()
 
     const u64 frameStartTime = TimerGlobal.GetElapsed_ms();
 
+    using ProfileClock = std::chrono::steady_clock;
+    const bool profilePhases = psDeviceFlags.test(rsStatistic) && !GEnv.isDedicatedServer;
+    const auto phaseStart = profilePhases ? ProfileClock::now() : ProfileClock::time_point{};
     FrameMove();
+    const auto logicEnd = profilePhases ? ProfileClock::now() : ProfileClock::time_point{};
 
     OnCameraUpdated();
+    const auto cameraEnd = profilePhases ? ProfileClock::now() : ProfileClock::time_point{};
 
     const auto& processSeqParallel = TaskScheduler->AddTask([this]
     {
@@ -280,9 +286,26 @@ void CRenderDevice::ProcessFrame()
         seqFrameMT.Process();
     });
 
+    const auto renderStart = profilePhases ? ProfileClock::now() : ProfileClock::time_point{};
     DoRender();
+    const auto renderEnd = profilePhases ? ProfileClock::now() : ProfileClock::time_point{};
 
     TaskScheduler->Wait(processSeqParallel);
+    if (profilePhases)
+    {
+        const auto waitEnd = ProfileClock::now();
+        const auto ms = [](auto start, auto end) {
+            return std::chrono::duration<double, std::milli>(end - start).count();
+        };
+        static auto lastReport = ProfileClock::time_point{};
+        if (waitEnd - lastReport >= std::chrono::seconds(1))
+        {
+            Msg("XRayCore CPU phases (ms): logic %.3f, camera %.3f, submit %.3f, render/present %.3f, task wait %.3f",
+                ms(phaseStart, logicEnd), ms(logicEnd, cameraEnd), ms(cameraEnd, renderStart),
+                ms(renderStart, renderEnd), ms(renderEnd, waitEnd));
+            lastReport = waitEnd;
+        }
+    }
 
     const u64 frameEndTime = TimerGlobal.GetElapsed_ms();
     const u64 frameTime = frameEndTime - frameStartTime;
