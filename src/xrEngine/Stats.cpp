@@ -19,6 +19,8 @@
 #include <chrono>
 #include "xrCore/Threading/TaskManager.hpp"
 
+ENGINE_API double g_xraycoreGpuSceneMs = -1.0;
+
 int g_ErrorLineCount = 15;
 Flags32 g_stats_flags = {};
 
@@ -165,6 +167,10 @@ void CStats::Show()
 #endif
         Device.DumpStatistics(font, alertPtr);
         font.OutNext("XRayCore frame: %.3f ms", frameMetrics.frameMs);
+        if (g_xraycoreGpuSceneMs >= 0.0)
+            font.OutNext("GPU scene: %.3f ms", g_xraycoreGpuSceneMs);
+        else
+            font.OutNext("GPU scene: N/A");
         if (frameMetrics.low1 > 0) font.OutNext("1%% low: %.1f FPS", frameMetrics.low1);
         if (frameMetrics.low01 > 0) font.OutNext("0.1%% low: %.1f FPS", frameMetrics.low01);
         if (g_pGameLevel)
