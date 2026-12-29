@@ -99,11 +99,15 @@ struct XRayCoreFrameMetrics
     std::array<double, 2048> scratch{};
     size_t count = 0, cursor = 0;
     Clock::time_point previous{}, lastSummary{};
+    u32 previousFrame = 0;
     double frameMs = 0, low1 = 0, low01 = 0;
-    void Reset() { count = cursor = 0; previous = lastSummary = {}; frameMs = low1 = low01 = 0; }
+    void Reset() { previousFrame = 0; count = cursor = 0; previous = lastSummary = {}; frameMs = low1 = low01 = 0; }
     void Sample()
     {
         const auto now = Clock::now();
+        if (previous != Clock::time_point{} && Device.dwFrame != previousFrame + 1u)
+            Reset();
+        previousFrame = Device.dwFrame;
         if (previous != Clock::time_point{})
         {
             frameMs = std::chrono::duration<double, std::milli>(now - previous).count();
@@ -302,7 +306,7 @@ void CStats::OnRender()
                     GEnv.DU->DrawSphere(
                         Fidentity, item.params.position, item.params.max_distance, 0x4000FF00, 0xFF008000, true, true);
 
-                xr_string out_txt = (item.name.size() && g_stats_flags.is(st_sound_info_name)) ? item.name.c_str() : "";
+                xr_string out_txt = (g_stats_flags.is(st_sound_info_name)) ? item.name.c_str() : "";
 
                 if (item.game_object)
                 {
