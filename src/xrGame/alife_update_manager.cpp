@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "StdAfx.h"
+#include <tracy/Tracy.hpp>
 #include "alife_update_manager.h"
 #include "alife_simulator_header.h"
 #include "alife_time_manager.h"
@@ -77,6 +78,7 @@ float CALifeUpdateManager::shedule_Scale() const
 
 void CALifeUpdateManager::update_switch()
 {
+    ZoneScopedN("XRayCore/ALife/Switch");
     init_ef_storage();
 
     START_PROFILE("ALife/switch");
@@ -86,6 +88,7 @@ void CALifeUpdateManager::update_switch()
 
 void CALifeUpdateManager::update_scheduled(bool init_ef)
 {
+    ZoneScopedN("XRayCore/ALife/Scheduled");
     if (init_ef)
         init_ef_storage();
 
@@ -96,6 +99,7 @@ void CALifeUpdateManager::update_scheduled(bool init_ef)
 
 void CALifeUpdateManager::update()
 {
+    ZoneScopedN("XRayCore/ALife/Update");
     update_switch();
     update_scheduled(false);
 }
