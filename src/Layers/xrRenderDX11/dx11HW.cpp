@@ -9,6 +9,8 @@
 
 #include <SDL_syswm.h>
 
+extern ENGINE_API double g_xraycoreGpuSceneMs;
+
 namespace xray::render::RENDER_NAMESPACE
 {
 CHW HW;
@@ -41,6 +43,7 @@ struct GpuQueryRing
             slot = {};
         }
         active = nullptr;
+        g_xraycoreGpuSceneMs = -1.0;
         cursor = reports = 0;
         initialized = failed = false;
     }
@@ -83,6 +86,7 @@ struct GpuQueryRing
             if (!frequency.Disjoint && frequency.Frequency && last >= first)
             {
                 const double ms = 1000.0 * double(last - first) / double(frequency.Frequency);
+                g_xraycoreGpuSceneMs = ms;
                 if ((reports++ % 120) == 0)
                     Msg("XRayCore GPU scene interval: %.3f ms", ms);
             }
@@ -637,6 +641,8 @@ void CHW::BeginScene()
 {
     if (ThisInstanceIsGlobal() && psDeviceFlags.test(rsStatistic))
         gpuQueries.Begin(pDevice, get_context(CHW::IMM_CTX_ID));
+    else if (ThisInstanceIsGlobal())
+        g_xraycoreGpuSceneMs = -1.0;
 }
 void CHW::EndScene()
 {
