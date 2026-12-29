@@ -8,6 +8,7 @@ static unsigned int g_uGroupTexelDimensionAfterOverlap = g_uGroupTexelDimension 
 
 void CRenderTarget::phase_hdao()
 {
+    ZoneScopedN("XRayCore/Render/HDAO");
     if (ps_r_ssao > 0)
     {
         SPass& P = *s_hdao_cs->E[0]->passes[0];
