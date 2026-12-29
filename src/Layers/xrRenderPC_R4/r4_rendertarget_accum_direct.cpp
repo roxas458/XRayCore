@@ -38,6 +38,7 @@ static u16 facetable[16][3] =
 
 void CRenderTarget::accum_direct(CBackend& cmd_list, u32 sub_phase)
 {
+    ZoneScopedN("XRayCore/Render/DirectLight");
     // Choose normal code-path or filtered
     phase_accumulator(cmd_list);
     if (RImplementation.o.sunfilter)
