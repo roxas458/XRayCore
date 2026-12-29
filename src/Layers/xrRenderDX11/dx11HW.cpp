@@ -13,6 +13,105 @@ namespace xray::render::RENDER_NAMESPACE
 {
 CHW HW;
 
+namespace
+{
+struct GpuQueryRing
+{
+    struct Slot
+    {
+        ID3D11Query* disjoint = nullptr;
+        ID3D11Query* begin = nullptr;
+        ID3D11Query* end = nullptr;
+        bool pending = false;
+    };
+    Slot slots[8]{};
+    Slot* active = nullptr;
+    unsigned cursor = 0;
+    bool initialized = false;
+    bool failed = false;
+    unsigned reports = 0;
+
+    void Release()
+    {
+        for (auto& slot : slots)
+        {
+            if (slot.disjoint) slot.disjoint->Release();
+            if (slot.begin) slot.begin->Release();
+            if (slot.end) slot.end->Release();
+            slot = {};
+        }
+        active = nullptr;
+        cursor = reports = 0;
+        initialized = failed = false;
+    }
+
+    bool Init(ID3D11Device* device)
+    {
+        if (initialized) return true;
+        if (failed || !device) return false;
+        for (auto& slot : slots)
+        {
+            D3D11_QUERY_DESC desc{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
+            if (FAILED(device->CreateQuery(&desc, &slot.disjoint)))
+            { Release(); failed = true; return false; }
+            desc.Query = D3D11_QUERY_TIMESTAMP;
+            if (FAILED(device->CreateQuery(&desc, &slot.begin)) ||
+                FAILED(device->CreateQuery(&desc, &slot.end)))
+            { Release(); failed = true; return false; }
+        }
+        initialized = true;
+        return true;
+    }
+
+    void Begin(ID3D11Device* device, ID3D11DeviceContext* context)
+    {
+        if (!context || active || !Init(device)) return;
+        for (auto& slot : slots)
+        {
+            if (!slot.pending) continue;
+            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT frequency{};
+            UINT64 first = 0, last = 0;
+            constexpr UINT flags = D3D11_ASYNC_GETDATA_DONOTFLUSH;
+            const HRESULT d = context->GetData(slot.disjoint, &frequency, sizeof(frequency), flags);
+            if (d == S_FALSE) continue;
+            if (FAILED(d)) { slot.pending = false; continue; }
+            const HRESULT b = context->GetData(slot.begin, &first, sizeof(first), flags);
+            const HRESULT e = context->GetData(slot.end, &last, sizeof(last), flags);
+            if (FAILED(b) || FAILED(e)) { slot.pending = false; continue; }
+            if (b != S_OK || e != S_OK) continue;
+            slot.pending = false;
+            if (!frequency.Disjoint && frequency.Frequency && last >= first)
+            {
+                const double ms = 1000.0 * double(last - first) / double(frequency.Frequency);
+                if ((reports++ % 120) == 0)
+                    Msg("XRayCore GPU scene interval: %.3f ms", ms);
+            }
+        }
+        for (unsigned i = 0; i < 8; ++i)
+        {
+            auto& slot = slots[(cursor + i) % 8];
+            if (slot.pending) continue;
+            cursor = (cursor + i + 1) % 8;
+            active = &slot;
+            context->Begin(slot.disjoint);
+            context->End(slot.begin);
+            break;
+        }
+    }
+
+    void End(ID3D11DeviceContext* context)
+    {
+        if (!active || !context) return;
+        context->End(active->end);
+        context->End(active->disjoint);
+        active->pending = true;
+        active = nullptr;
+    }
+};
+GpuQueryRing gpuQueries;
+}
+
+
 CHW::CHW()
 {
     if (!ThisInstanceIsGlobal())
@@ -434,6 +533,7 @@ bool CHW::ThisInstanceIsGlobal() const
 
 void CHW::DestroyDevice()
 {
+    if (ThisInstanceIsGlobal()) gpuQueries.Release();
     if (ThisInstanceIsGlobal()) // only if we are global HW
     {
         RSManager.ClearStateArray();
@@ -473,6 +573,7 @@ void CHW::DestroyDevice()
 //////////////////////////////////////////////////////////////////////
 void CHW::Reset()
 {
+    if (ThisInstanceIsGlobal()) gpuQueries.Release();
     ZoneScoped;
     DXGI_SWAP_CHAIN_DESC& cd = m_ChainDesc;
     const bool bWindowed = ThisInstanceIsGlobal() ? psDeviceMode.WindowStyle != rsFullscreen : true;
@@ -532,8 +633,16 @@ std::pair<u32, u32> CHW::GetSurfaceSize() const
     };
 }
 
-void CHW::BeginScene() { }
-void CHW::EndScene() { }
+void CHW::BeginScene()
+{
+    if (ThisInstanceIsGlobal() && psDeviceFlags.test(rsStatistic))
+        gpuQueries.Begin(pDevice, get_context(CHW::IMM_CTX_ID));
+}
+void CHW::EndScene()
+{
+    if (ThisInstanceIsGlobal())
+        gpuQueries.End(get_context(CHW::IMM_CTX_ID));
+}
 
 void CHW::Present()
 {
