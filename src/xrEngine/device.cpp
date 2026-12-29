@@ -15,6 +15,7 @@
 
 #include <SDL.h>
 #include <chrono>
+#include <thread>
 
 ENGINE_API CRenderDevice Device;
 ENGINE_API CLoadScreenRenderer load_screen_renderer;
@@ -266,7 +267,7 @@ void CRenderDevice::ProcessFrame()
     if (!BeforeFrame())
         return;
 
-    const u64 frameStartTime = TimerGlobal.GetElapsed_ms();
+    const auto frameStartTime = std::chrono::steady_clock::now();
 
     using ProfileClock = std::chrono::steady_clock;
     const bool profilePhases = psDeviceFlags.test(rsStatistic) && !GEnv.isDedicatedServer;
@@ -307,19 +308,22 @@ void CRenderDevice::ProcessFrame()
         }
     }
 
-    const u64 frameEndTime = TimerGlobal.GetElapsed_ms();
-    const u64 frameTime = frameEndTime - frameStartTime;
-
-    u32 updateDelta = 1000 / ps_fps_limit;
-
+    int frameLimit = ps_fps_limit;
     if (GEnv.isDedicatedServer)
-        updateDelta = 1000 / g_svDedicateServerUpdateReate;
-
+        frameLimit = g_svDedicateServerUpdateReate;
     else if (Paused() || g_pGameLevel == nullptr)
-        updateDelta = 1000 / ps_fps_limit_in_menu;
+        frameLimit = ps_fps_limit_in_menu;
 
-    if (frameTime < updateDelta)
-        Sleep(updateDelta - frameTime);
+    // Wall-clock pacing is independent of simulation time and avoids integer-ms truncation.
+    if (frameLimit > 0)
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto period = std::chrono::duration_cast<Clock::duration>(
+            std::chrono::duration<double>(1.0 / frameLimit));
+        const auto deadline = frameStartTime + period;
+        if (Clock::now() < deadline)
+            std::this_thread::sleep_until(deadline);
+    }
 
     if (!b_is_Active)
         Sleep(1);
