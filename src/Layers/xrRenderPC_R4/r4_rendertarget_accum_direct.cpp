@@ -776,6 +776,7 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
 
 void CRenderTarget::accum_direct_blend(CBackend& cmd_list)
 {
+    ZoneScopedN("XRayCore/Render/DirectLightBlend");
     PIX_EVENT_CTX(cmd_list, accum_direct_blend);
     // blend-copy
     if (!RImplementation.o.fp16_blend)
@@ -852,6 +853,7 @@ void CRenderTarget::accum_direct_blend(CBackend& cmd_list)
 
 void CRenderTarget::accum_direct_f(CBackend& cmd_list, u32 sub_phase)
 {
+    ZoneScopedN("XRayCore/Render/FilteredLight");
     PIX_EVENT_CTX(cmd_list, accum_direct_f);
     // Select target
     if (SE_SUN_LUMINANCE == sub_phase)
@@ -1078,6 +1080,7 @@ void CRenderTarget::accum_direct_f(CBackend& cmd_list, u32 sub_phase)
 
 void CRenderTarget::accum_direct_lum(CBackend& cmd_list)
 {
+    ZoneScopedN("XRayCore/Render/LightLuminance");
     PIX_EVENT_CTX(cmd_list, accum_direct_lum);
     //	TODO: DX11: Remove half pixel offset
     // Select target
@@ -1221,6 +1224,7 @@ void CRenderTarget::accum_direct_lum(CBackend& cmd_list)
 void CRenderTarget::accum_direct_volumetric(CBackend& cmd_list, u32 sub_phase,
     const u32 Offset, const Fmatrix& mShadow, float zMin, float zMax)
 {
+    ZoneScopedN("XRayCore/Render/VolumetricLight");
     PIX_EVENT_CTX(cmd_list, accum_direct_volumetric);
 
     if (!need_to_render_sunshafts())
