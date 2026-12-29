@@ -77,10 +77,10 @@ struct GpuQueryRing
             constexpr UINT flags = D3D11_ASYNC_GETDATA_DONOTFLUSH;
             const HRESULT d = context->GetData(slot.disjoint, &frequency, sizeof(frequency), flags);
             if (d == S_FALSE) continue;
-            if (FAILED(d)) { slot.pending = false; continue; }
+            if (FAILED(d)) { Release(); failed = true; return; }
             const HRESULT b = context->GetData(slot.begin, &first, sizeof(first), flags);
             const HRESULT e = context->GetData(slot.end, &last, sizeof(last), flags);
-            if (FAILED(b) || FAILED(e)) { slot.pending = false; continue; }
+            if (FAILED(b) || FAILED(e)) { Release(); failed = true; return; }
             if (b != S_OK || e != S_OK) continue;
             slot.pending = false;
             if (!frequency.Disjoint && frequency.Frequency && last >= first)
@@ -642,7 +642,11 @@ void CHW::BeginScene()
     if (ThisInstanceIsGlobal() && psDeviceFlags.test(rsStatistic))
         gpuQueries.Begin(pDevice, get_context(CHW::IMM_CTX_ID));
     else if (ThisInstanceIsGlobal())
+    {
+        if (gpuQueries.initialized)
+            gpuQueries.Release();
         g_xraycoreGpuSceneMs = -1.0;
+    }
 }
 void CHW::EndScene()
 {
