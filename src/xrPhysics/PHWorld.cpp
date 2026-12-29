@@ -255,6 +255,7 @@ void CPHWorld::DumpStatistics(IGameFont& font, IPerformanceAlert* alert)
 static u32 start_time = 0;
 void CPHWorld::Step()
 {
+    ZoneScopedN("XRayCore/Physics/Step");
 #ifdef DEBUG
     debug_output().dbg_reused_queries_per_step() = 0;
     debug_output().dbg_new_queries_per_step() = 0;
@@ -410,6 +411,7 @@ void CPHWorld::Step()
 
 void CPHWorld::StepTouch()
 {
+    ZoneScopedN("XRayCore/Physics/StepTouch");
     PH_OBJECT_I i_object;
     for (i_object = m_objects.begin(); m_objects.end() != i_object;)
     {
