@@ -12,6 +12,11 @@
 #include "xr_input.h"
 #include "xrCore/cdecl_cast.hpp"
 #include "PerformanceAlert.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <chrono>
 #include "xrCore/Threading/TaskManager.hpp"
 
 int g_ErrorLineCount = 15;
@@ -83,6 +88,49 @@ static void DumpSpatialStatistics(IGameFont& font, IPerformanceAlert* alert, ISp
 #endif
 }
 
+namespace
+{
+struct XRayCoreFrameMetrics
+{
+    using Clock = std::chrono::steady_clock;
+    std::array<double, 2048> samples{};
+    std::array<double, 2048> scratch{};
+    size_t count = 0, cursor = 0;
+    Clock::time_point previous{}, lastSummary{};
+    double frameMs = 0, low1 = 0, low01 = 0;
+    void Reset() { count = cursor = 0; previous = lastSummary = {}; frameMs = low1 = low01 = 0; }
+    void Sample()
+    {
+        const auto now = Clock::now();
+        if (previous != Clock::time_point{})
+        {
+            frameMs = std::chrono::duration<double, std::milli>(now - previous).count();
+            if (std::isfinite(frameMs) && frameMs > 0)
+            {
+                samples[cursor] = frameMs;
+                cursor = (cursor + 1) % samples.size();
+                if (count < samples.size()) ++count;
+            }
+        }
+        previous = now;
+        if (count && now - lastSummary >= std::chrono::seconds(1))
+        {
+            std::copy_n(samples.begin(), count, scratch.begin());
+            std::sort(scratch.begin(), scratch.begin() + count, std::greater<double>{});
+            auto low = [&](size_t n) {
+                double sum = 0;
+                for (size_t i = 0; i < n; ++i) sum += scratch[i];
+                return 1000.0 * n / sum;
+            };
+            low1 = count >= 100 ? low((count + 99) / 100) : 0;
+            low01 = count >= 1000 ? low((count + 999) / 1000) : 0;
+            lastSummary = now;
+        }
+    }
+};
+XRayCoreFrameMetrics frameMetrics;
+}
+
 void CStats::Show()
 {
     gTestTimer0.FrameEnd();
@@ -92,6 +140,10 @@ void CStats::Show()
 
     if (GEnv.isDedicatedServer)
         return;
+    if (psDeviceFlags.test(rsStatistic))
+        frameMetrics.Sample();
+    else
+        frameMetrics.Reset();
     auto& font = *statsFont;
     auto engineTotal = Device.GetStats().EngineTotal.result;
     PerformanceAlert alertInstance(font.GetHeight(), {300, 300});
@@ -106,6 +158,9 @@ void CStats::Show()
         font.OutNext("Mapped:       %d", g_file_mapped_memory);
 #endif
         Device.DumpStatistics(font, alertPtr);
+        font.OutNext("XRayCore frame: %.3f ms", frameMetrics.frameMs);
+        if (frameMetrics.low1 > 0) font.OutNext("1%% low: %.1f FPS", frameMetrics.low1);
+        if (frameMetrics.low01 > 0) font.OutNext("0.1%% low: %.1f FPS", frameMetrics.low01);
         if (g_pGameLevel)
             g_pGameLevel->DumpStatistics(font, alertPtr);
         Engine.Sheduler.DumpStatistics(font, alertPtr);
@@ -207,6 +262,7 @@ void CStats::OnDeviceCreate()
 
 void CStats::OnDeviceDestroy()
 {
+    frameMetrics.Reset();
     SetLogCB(nullptr);
     xr_delete(statsFont);
     xr_delete(fpsFont);
